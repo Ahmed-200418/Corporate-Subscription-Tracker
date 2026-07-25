@@ -1,0 +1,257 @@
+@page "/reports"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin,Finance")]
+@using CorporateTracker.Application.Features.Analytics.Queries.GetDashboardStats
+@using CorporateTracker.Application.Features.Expenses.Queries.ExportExpenses
+@using CorporateTracker.Application.Features.Subscriptions.Queries.ExportSubscriptions
+@using CorporateTracker.Application.DTOs
+@inject MediatR.ISender Mediator
+@inject IJSRuntime JS
+
+<div class="page-header d-flex justify-content-between align-items-end">
+    <div>
+        <h1 class="page-header-title">Reports & Analytics</h1>
+        <p class="page-header-sub">Comprehensive overview of corporate spending and budgets</p>
+    </div>
+    <div style="position: relative;">
+        <button class="btn btn-primary" @onclick="ToggleExportMenu" id="export-dropdown-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="me-1">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            Export Report
+        </button>
+        @if (_showExportMenu)
+        {
+            <div class="glass-card p-2" style="position: absolute; top: 100%; right: 0; margin-top: 0.5rem; min-width: 220px; z-index: 1050; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; gap: 0.5rem;">
+                <button class="btn btn-secondary btn-sm justify-content-start text-start w-100" @onclick="ExportExpenses">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="me-1"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+                    Export Expenses CSV
+                </button>
+                <button class="btn btn-secondary btn-sm justify-content-start text-start w-100" @onclick="ExportSubscriptions">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="me-1"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><path d="M2 10h20"/></svg>
+                    Export Subscriptions CSV
+                </button>
+            </div>
+        }
+    </div>
+</div>
+
+@if (_loading)
+{
+    <div class="d-flex justify-content-center p-5">
+        <div class="spinner-border text-accent" role="status"></div>
+    </div>
+}
+else if (_stats != null)
+{
+    <!-- Summary KPIs -->
+    <div class="row g-4 mb-4">
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="kpi-card p-4">
+                <div class="kpi-label mb-2">Total YTD Spend</div>
+                <div class="kpi-value h3 mb-0">@_stats.TotalYtdSpend.ToString("C0")</div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="kpi-card p-4">
+                <div class="kpi-label mb-2">Total Annual Budget</div>
+                <div class="kpi-value h3 mb-0">@_stats.TotalAnnualBudget.ToString("C0")</div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="kpi-card p-4">
+                <div class="kpi-label mb-2">Active Subscriptions</div>
+                <div class="kpi-value h3 mb-0">@(_stats.CategoryBreakdown.FirstOrDefault(c => c.CategoryName.Contains("Subscription"))?.Amount.ToString("C0") ?? "$0")</div>
+                <div class="kpi-sub text-muted mt-1 small">Monthly burn rate</div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="kpi-card p-4">
+                <div class="kpi-label mb-2">Total Monthly Burn</div>
+                <div class="kpi-value h3 mb-0 text-danger">@_stats.TotalMonthlyBurn.ToString("C0")</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4 mb-4">
+        <!-- 6-Month Trend Chart -->
+        <div class="col-12 col-xl-8">
+            <div class="glass-card p-4 h-100">
+                <h5 class="mb-4">6-Month Spend Trend</h5>
+                <div style="height: 300px; display: flex; align-items: flex-end; gap: 1rem; padding-bottom: 2rem; position: relative;">
+                    @{
+                        var maxVal = _stats.MonthlySpendTrend.Any() ? _stats.MonthlySpendTrend.Max(m => m.ExpensesAmount + m.SubscriptionsAmount) : 1;
+                        if (maxVal == 0) maxVal = 1;
+                    }
+                    
+                    @foreach (var month in _stats.MonthlySpendTrend)
+                    {
+                        var total = month.ExpensesAmount + month.SubscriptionsAmount;
+                        var expPct = total > 0 ? (month.ExpensesAmount / total) * 100 : 0;
+                        var subPct = total > 0 ? (month.SubscriptionsAmount / total) * 100 : 0;
+                        var heightPct = (total / maxVal) * 100;
+                        
+                        <div class="flex-grow-1 d-flex flex-column justify-content-end align-items-center" style="height: 100%;">
+                            <div class="w-100" style="height: @(heightPct)%; max-width: 60px; display: flex; flex-direction: column-reverse;">
+                                <div class="bg-primary rounded-bottom" style="height: @(expPct)%; opacity: 0.8;" title="Expenses: @month.ExpensesAmount.ToString("C0")"></div>
+                                <div class="bg-info rounded-top" style="height: @(subPct)%; opacity: 0.8;" title="Subscriptions: @month.SubscriptionsAmount.ToString("C0")"></div>
+                            </div>
+                            <div class="small text-muted mt-2 text-center" style="position: absolute; bottom: 0;">@month.MonthName</div>
+                        </div>
+                    }
+                </div>
+                <div class="d-flex justify-content-center gap-4 mt-3">
+                    <div class="d-flex align-items-center gap-2 small text-muted"><div class="rounded-circle bg-primary" style="width: 10px; height: 10px; opacity: 0.8;"></div> Expenses</div>
+                    <div class="d-flex align-items-center gap-2 small text-muted"><div class="rounded-circle bg-info" style="width: 10px; height: 10px; opacity: 0.8;"></div> Subscriptions</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Category Breakdown -->
+        <div class="col-12 col-xl-4">
+            <div class="glass-card p-4 h-100">
+                <h5 class="mb-4">Spend by Category</h5>
+                <div class="d-flex flex-column gap-3">
+                    @{
+                        var totalCategory = _stats.CategoryBreakdown.Sum(c => c.Amount);
+                        if (totalCategory == 0) totalCategory = 1;
+                    }
+                    @foreach (var cat in _stats.CategoryBreakdown.OrderByDescending(c => c.Amount).Take(6))
+                    {
+                        var pct = (cat.Amount / totalCategory) * 100;
+                        <div>
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span>@cat.CategoryName</span>
+                                <span class="fw-bold">@cat.Amount.ToString("C0")</span>
+                            </div>
+                            <div class="progress" style="height: 6px;">
+                                <div class="progress-bar bg-accent" role="progressbar" style="width: @(pct)%;" aria-valuenow="@pct" aria-valuemin="0" aria-valuemax="100"></div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Department Budget Comparison -->
+    <div class="glass-card p-4">
+        <h5 class="mb-4">Department Budget Usage</h5>
+        <div class="table-responsive">
+            <table class="data-table w-100">
+                <thead>
+                    <tr>
+                        <th style="width: 25%">DEPARTMENT</th>
+                        <th style="width: 15%">BUDGET</th>
+                        <th style="width: 15%">YTD SPEND</th>
+                        <th style="width: 35%">USAGE</th>
+                        <th style="width: 10%" class="text-end">VARIANCE</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var dept in _stats.DepartmentBreakdown.OrderByDescending(d => d.AnnualBudget > 0 ? d.YtdSpend / d.AnnualBudget : 0))
+                    {
+                        var usagePct = dept.AnnualBudget > 0 ? (dept.YtdSpend / dept.AnnualBudget) * 100 : 0;
+                        var isOver = usagePct > 100;
+                        var barColor = usagePct > 90 ? "bg-danger" : usagePct > 75 ? "bg-warning" : "bg-success";
+                        var variance = dept.AnnualBudget - dept.YtdSpend;
+                        
+                        <tr>
+                            <td class="border-bottom py-3" style="border-bottom: 1px solid var(--border) !important;">
+                                <div class="fw-bold">@dept.DepartmentName</div>
+                                <div class="small text-muted">@dept.DepartmentCode</div>
+                            </td>
+                            <td class="border-bottom py-3" style="border-bottom: 1px solid var(--border) !important;">@dept.AnnualBudget.ToString("C0")</td>
+                            <td class="border-bottom py-3" style="border-bottom: 1px solid var(--border) !important;">@dept.YtdSpend.ToString("C0")</td>
+                            <td class="border-bottom py-3 align-middle" style="border-bottom: 1px solid var(--border) !important;">
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="progress flex-grow-1" style="height: 8px;">
+                                        <div class="progress-bar @barColor" role="progressbar" style="width: @(Math.Min(usagePct, 100))%;" aria-valuenow="@usagePct" aria-valuemin="0" aria-valuemax="100"></div>
+                                    </div>
+                                    <span class="small @(isOver ? "text-danger fw-bold" : "text-muted")" style="width: 40px;">@(Math.Round(usagePct))%</span>
+                                </div>
+                            </td>
+                            <td class="border-bottom py-3 text-end" style="border-bottom: 1px solid var(--border) !important;">
+                                <span class="@(variance < 0 ? "text-danger" : "text-success")">
+                                    @variance.ToString("C0")
+                                </span>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@if (_showToast)
+{
+    <div class="position-fixed bottom-0 end-0 p-3" style="z-index: 1100">
+        <div class="toast show align-items-center text-white bg-info border-0">
+            <div class="d-flex">
+                <div class="toast-body">
+                    Export feature coming soon
+                </div>
+                <button type="button" class="btn-close btn-close-white me-2 m-auto" @onclick="() => _showToast = false"></button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool _loading = true;
+    private DashboardStatsDto? _stats;
+    private bool _showToast = false;
+    private bool _showExportMenu = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _stats = await Mediator.Send(new GetDashboardStatsQuery());
+        _loading = false;
+    }
+
+    private void ToggleExportMenu()
+    {
+        _showExportMenu = !_showExportMenu;
+    }
+
+    private async Task ExportExpenses()
+    {
+        _showExportMenu = false;
+        try
+        {
+            var bytes = await Mediator.Send(new ExportExpensesQuery());
+            var base64 = Convert.ToBase64String(bytes);
+            await JS.InvokeVoidAsync("downloadFile", "expenses_export.csv", "text/csv", base64);
+        }
+        catch (Exception)
+        {
+            _showToast = true;
+            _ = HideToastAfterDelay();
+        }
+    }
+
+    private async Task ExportSubscriptions()
+    {
+        _showExportMenu = false;
+        try
+        {
+            var bytes = await Mediator.Send(new ExportSubscriptionsQuery());
+            var base64 = Convert.ToBase64String(bytes);
+            await JS.InvokeVoidAsync("downloadFile", "subscriptions_export.csv", "text/csv", base64);
+        }
+        catch (Exception)
+        {
+            _showToast = true;
+            _ = HideToastAfterDelay();
+        }
+    }
+
+    private async Task HideToastAfterDelay()
+    {
+        await Task.Delay(3000);
+        _showToast = false;
+        StateHasChanged();
+    }
+}

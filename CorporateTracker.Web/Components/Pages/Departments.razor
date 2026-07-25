@@ -1,0 +1,261 @@
+@page "/departments"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+@using CorporateTracker.Application.Features.Departments.Queries.GetDepartments
+@using CorporateTracker.Application.DTOs
+@inject MediatR.ISender Mediator
+
+<div class="page-header d-flex justify-content-between align-items-end">
+    <div>
+        <h1 class="page-header-title">Departments</h1>
+        <p class="page-header-sub">Manage company departments and annual budgets</p>
+    </div>
+    <div>
+        <button class="btn btn-primary" @onclick="OpenAddModal"><i class="bi bi-plus-lg me-2"></i>Add Department</button>
+    </div>
+</div>
+
+@if (_loading)
+{
+    <div class="d-flex justify-content-center p-5">
+        <div class="spinner-border text-accent" role="status"></div>
+    </div>
+}
+else
+{
+    <!-- KPIs -->
+    <div class="row g-4 mb-4">
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="kpi-card p-4">
+                <div class="kpi-label mb-2">Total Departments</div>
+                <div class="kpi-value h3 mb-0">@_departments.Count</div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="kpi-card p-4">
+                <div class="kpi-label mb-2">Total Annual Budget</div>
+                <div class="kpi-value h3 mb-0">@_departments.Sum(d => d.AnnualBudget).ToString("C0")</div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="kpi-card p-4">
+                <div class="kpi-label mb-2">Total YTD Spend</div>
+                <div class="kpi-value h3 mb-0">@_placeholderYtdSpend.ToString("C0")</div>
+                <div class="kpi-sub text-muted mt-1 small">Placeholder data</div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="kpi-card p-4">
+                <div class="kpi-label mb-2">Over Budget</div>
+                <div class="kpi-value h3 mb-0 text-warning">0</div>
+                <div class="kpi-sub text-muted mt-1 small">Departments exceeding budget</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Data Table -->
+    <div class="glass-card p-0">
+        <div class="table-responsive">
+            <table class="data-table w-100">
+                <thead>
+                    <tr>
+                        <th class="ps-4 py-3">DEPARTMENT NAME</th>
+                        <th class="py-3">CODE</th>
+                        <th class="py-3">ANNUAL BUDGET</th>
+                        <th class="py-3">YTD SPEND</th>
+                        <th class="py-3">USAGE</th>
+                        <th class="py-3 text-end">VARIANCE</th>
+                        <th class="pe-4 py-3 text-end">ACTIONS</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var dept in _departments)
+                    {
+                        // Using placeholder 0 for YTD spend as per instructions
+                        decimal ytdSpend = 0; 
+                        var usagePct = dept.AnnualBudget > 0 ? (ytdSpend / dept.AnnualBudget) * 100 : 0;
+                        var variance = dept.AnnualBudget - ytdSpend;
+                        
+                        <tr>
+                            <td class="ps-4 border-bottom py-3" style="border-bottom: 1px solid var(--border) !important;">
+                                <div class="fw-bold">@dept.Name</div>
+                            </td>
+                            <td class="border-bottom py-3" style="border-bottom: 1px solid var(--border) !important;">
+                                <span class="badge bg-light text-dark border">@dept.Code</span>
+                            </td>
+                            <td class="border-bottom py-3" style="border-bottom: 1px solid var(--border) !important;">@dept.AnnualBudget.ToString("C0")</td>
+                            <td class="border-bottom py-3" style="border-bottom: 1px solid var(--border) !important;">@ytdSpend.ToString("C0")</td>
+                            <td class="border-bottom py-3 align-middle" style="border-bottom: 1px solid var(--border) !important; width: 200px;">
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="progress flex-grow-1" style="height: 6px;">
+                                        <div class="progress-bar bg-success" role="progressbar" style="width: @(Math.Min(usagePct, 100))%;"></div>
+                                    </div>
+                                    <span class="small text-muted" style="width: 35px;">@(Math.Round(usagePct))%</span>
+                                </div>
+                            </td>
+                            <td class="border-bottom py-3 text-end" style="border-bottom: 1px solid var(--border) !important;">
+                                <span class="text-success">@variance.ToString("C0")</span>
+                            </td>
+                            <td class="pe-4 border-bottom py-3 text-end" style="border-bottom: 1px solid var(--border) !important;">
+                                <button class="btn btn-sm btn-secondary" @onclick="() => OpenEditModal(dept)">Edit Budget</button>
+                            </td>
+                        </tr>
+                    }
+                    @if (_departments.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="7" class="text-center py-5 text-muted">No departments found.</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+<!-- Add/Edit Modal -->
+@if (_showModal)
+{
+    <div class="modal-backdrop d-flex align-items-center justify-content-center" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1050;">
+        <div class="modal-panel glass-card p-4" style="width: 100%; max-width: 500px;">
+            <div class="modal-header d-flex justify-content-between align-items-center mb-4">
+                <h5 class="m-0">@(_isEdit ? "Edit Budget" : "Add Department")</h5>
+                <button type="button" class="btn-close" @onclick="CloseModal"></button>
+            </div>
+            
+            <div class="modal-body mb-4">
+                @if (!_isEdit)
+                {
+                    <div class="mb-3">
+                        <label class="form-label">Department Name</label>
+                        <input type="text" class="form-control" @bind="_modalDeptName" placeholder="e.g. Marketing" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Department Code</label>
+                        <input type="text" class="form-control" @bind="_modalDeptCode" placeholder="e.g. MKT" />
+                    </div>
+                }
+                else
+                {
+                    <div class="mb-3">
+                        <label class="form-label text-muted">Department</label>
+                        <div class="fw-bold">@_editingDept?.Name (@_editingDept?.Code)</div>
+                    </div>
+                }
+                
+                <div class="mb-3">
+                    <label class="form-label">Annual Budget</label>
+                    <div class="input-group">
+                        <span class="input-group-text">$</span>
+                        <input type="number" class="form-control" @bind="_modalBudget" min="0" step="1000" />
+                    </div>
+                </div>
+            </div>
+            
+            <div class="modal-footer d-flex justify-content-end gap-2">
+                <button class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
+                <button class="btn btn-primary" @onclick="SaveModal">Save Changes</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_showToast)
+{
+    <div class="position-fixed bottom-0 end-0 p-3" style="z-index: 1100">
+        <div class="toast show align-items-center text-white bg-success border-0">
+            <div class="d-flex">
+                <div class="toast-body">
+                    @_toastMsg
+                </div>
+                <button type="button" class="btn-close btn-close-white me-2 m-auto" @onclick="() => _showToast = false"></button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool _loading = true;
+    private List<DepartmentDto> _departments = new();
+    private decimal _placeholderYtdSpend = 0;
+    
+    private bool _showModal = false;
+    private bool _isEdit = false;
+    private DepartmentDto? _editingDept = null;
+    
+    private string _modalDeptName = "";
+    private string _modalDeptCode = "";
+    private decimal _modalBudget = 0;
+    
+    private bool _showToast = false;
+    private string _toastMsg = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        _loading = true;
+        _departments = await Mediator.Send(new GetDepartmentsQuery());
+        _loading = false;
+    }
+
+    private void OpenAddModal()
+    {
+        _isEdit = false;
+        _editingDept = null;
+        _modalDeptName = "";
+        _modalDeptCode = "";
+        _modalBudget = 0;
+        _showModal = true;
+    }
+    
+    private void OpenEditModal(DepartmentDto dept)
+    {
+        _isEdit = true;
+        _editingDept = dept;
+        _modalDeptName = dept.Name;
+        _modalDeptCode = dept.Code;
+        _modalBudget = dept.AnnualBudget;
+        _showModal = true;
+    }
+
+    private void CloseModal()
+    {
+        _showModal = false;
+    }
+
+    private void SaveModal()
+    {
+        if (_isEdit && _editingDept != null)
+        {
+            _editingDept.AnnualBudget = _modalBudget;
+            _toastMsg = "Budget updated successfully (UI only)";
+        }
+        else
+        {
+            // Just for UI demo
+            _departments.Add(new DepartmentDto
+            {
+                Id = Guid.NewGuid(),
+                Name = string.IsNullOrWhiteSpace(_modalDeptName) ? "New Dept" : _modalDeptName,
+                Code = string.IsNullOrWhiteSpace(_modalDeptCode) ? "NEW" : _modalDeptCode,
+                AnnualBudget = _modalBudget,
+                CostCenters = new()
+            });
+            _toastMsg = "Department added successfully (UI only)";
+        }
+        
+        _showToast = true;
+        _ = HideToastAfterDelay();
+        CloseModal();
+    }
+
+    private async Task HideToastAfterDelay()
+    {
+        await Task.Delay(3000);
+        _showToast = false;
+        StateHasChanged();
+    }
+}

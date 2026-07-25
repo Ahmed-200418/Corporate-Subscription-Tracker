@@ -1,0 +1,161 @@
+@page "/vendors"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin,Finance")]
+@using CorporateTracker.Application.Features.Vendors.Queries.GetVendors
+@using CorporateTracker.Application.DTOs
+@using CorporateTracker.Domain.Enums
+@inject MediatR.ISender Mediator
+
+<div class="page-header">
+    <h1 class="page-header-title">Vendors</h1>
+    <p class="page-header-sub">Manage vendor relationships and contact information</p>
+</div>
+
+<div class="glass-card p-3 mb-4">
+    <div class="row g-3 align-items-center">
+        <div class="col-md-6">
+            <input type="text" class="form-control" placeholder="Search vendors by name or email..." @bind="_search" @bind:event="oninput" @onkeyup="ApplyFilters" />
+        </div>
+        <div class="col-md-4">
+            <select class="form-select" @bind="_categoryFilter" @bind:after="FilterLocal">
+                <option value="">All Categories</option>
+                @foreach (var cat in Enum.GetValues<VendorCategory>())
+                {
+                    <option value="@cat">@cat</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-2">
+            <button class="btn btn-primary w-100" @onclick="LoadData">Refresh</button>
+        </div>
+    </div>
+</div>
+
+@if (_loading)
+{
+    <div class="d-flex justify-content-center p-5">
+        <div class="spinner-border text-accent" role="status"></div>
+    </div>
+}
+else if (_filteredVendors.Count == 0)
+{
+    <div class="empty-state p-5 text-center">
+        <i class="bi bi-shop fs-1 text-muted mb-3 d-block"></i>
+        <h5>No vendors found</h5>
+        <p class="text-muted">Try adjusting your search or category filter.</p>
+    </div>
+}
+else
+{
+    <div class="row g-4">
+        @foreach (var vendor in _filteredVendors)
+        {
+            <div class="col-12 col-md-6 col-xl-4">
+                <div class="glass-card p-4 h-100 vendor-card position-relative overflow-hidden" style="transition: transform 0.2s, box-shadow 0.2s; cursor: pointer;">
+                    <div class="d-flex align-items-start gap-3 mb-3">
+                        <div class="avatar bg-primary text-white d-flex align-items-center justify-content-center shadow-sm" style="width: 48px; height: 48px; border-radius: 12px; font-weight: 600; font-size: 1.25rem;">
+                            @GetInitials(vendor.Name)
+                        </div>
+                        <div class="flex-grow-1 min-w-0">
+                            <h5 class="mb-1 text-truncate" title="@vendor.Name">@vendor.Name</h5>
+                            <div>
+                                <span class="badge bg-light text-dark border small">@vendor.Category</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-4 pt-3 border-top d-flex flex-column gap-2" style="border-color: var(--border-subtle) !important;">
+                        @if (!string.IsNullOrEmpty(vendor.ContactEmail))
+                        {
+                            <div class="d-flex align-items-center gap-2 text-muted small text-truncate">
+                                <i class="bi bi-envelope"></i>
+                                <a href="mailto:@vendor.ContactEmail" class="text-decoration-none text-muted" @onclick:stopPropagation>@vendor.ContactEmail</a>
+                            </div>
+                        }
+                        
+                        @if (!string.IsNullOrEmpty(vendor.WebsiteUrl))
+                        {
+                            <div class="d-flex align-items-center gap-2 text-muted small text-truncate">
+                                <i class="bi bi-globe"></i>
+                                <a href="@vendor.WebsiteUrl" target="_blank" class="text-decoration-none text-muted" @onclick:stopPropagation>@vendor.WebsiteUrl</a>
+                            </div>
+                        }
+                    </div>
+                    
+                    <!-- Hover overlay for quick actions (simulated via CSS hover usually, here just inline for structural demo) -->
+                    <div class="position-absolute top-0 end-0 p-3">
+                        <button class="btn btn-sm btn-icon btn-light text-muted border-0 bg-transparent shadow-none" title="More options" @onclick:stopPropagation>
+                            <i class="bi bi-three-dots-vertical"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+<style>
+    .vendor-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+    }
+</style>
+
+@code {
+    private bool _loading = true;
+    private List<VendorDto> _vendors = new();
+    private List<VendorDto> _filteredVendors = new();
+    
+    private string _search = "";
+    private string _categoryFilter = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        _loading = true;
+        _vendors = await Mediator.Send(new GetVendorsQuery());
+        FilterLocal();
+        _loading = false;
+    }
+    
+    private void ApplyFilters(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        FilterLocal();
+    }
+    
+    private void ApplyFiltersEvent(Microsoft.AspNetCore.Components.ChangeEventArgs e)
+    {
+        _categoryFilter = e.Value?.ToString() ?? "";
+        FilterLocal();
+    }
+    
+    private void FilterLocal()
+    {
+        var query = _vendors.AsQueryable();
+        
+        if (!string.IsNullOrWhiteSpace(_search))
+        {
+            var s = _search.ToLower();
+            query = query.Where(v => v.Name.ToLower().Contains(s) || 
+                                    (!string.IsNullOrEmpty(v.ContactEmail) && v.ContactEmail.ToLower().Contains(s)));
+        }
+        
+        if (!string.IsNullOrWhiteSpace(_categoryFilter) && Enum.TryParse<VendorCategory>(_categoryFilter, out var parsedCategory))
+        {
+            query = query.Where(v => v.Category == parsedCategory);
+        }
+        
+        _filteredVendors = query.OrderBy(v => v.Name).ToList();
+    }
+
+    private string GetInitials(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "V";
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 1) return parts[0][..1].ToUpper();
+        return (parts[0][..1] + parts[1][..1]).ToUpper();
+    }
+}

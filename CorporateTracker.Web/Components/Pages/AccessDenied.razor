@@ -1,0 +1,18 @@
+@page "/access-denied"
+
+<PageTitle>Access Denied</PageTitle>
+
+<div class="error-page d-flex flex-column justify-content-center align-items-center" style="min-height: 60vh;">
+    <svg class="text-danger mb-4" width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/>
+        <line x1="12" y1="8" x2="12" y2="12"/>
+        <line x1="12" y1="16" x2="12.01" y2="16"/>
+    </svg>
+    <div class="error-code text-danger fw-bold" style="font-size: 5rem; background: linear-gradient(to right, var(--danger), var(--warning)); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">403</div>
+    <h2 class="text-white fw-bold mt-2">Access Restricted</h2>
+    <p class="text-secondary mt-2 mb-4 text-center" style="max-width: 400px;">You do not have the required permissions to access this page.</p>
+    <div class="d-flex gap-3 mt-2">
+        <a href="/" class="btn btn-primary px-4 py-2 rounded">Go to Dashboard</a>
+        <button onclick="history.back()" class="btn btn-secondary px-4 py-2 rounded">Go Back</button>
+    </div>
+</div>

@@ -1,0 +1,570 @@
+@page "/expenses"
+@attribute [Authorize]
+@using CorporateTracker.Application.Features.Expenses.Commands.CreateExpense
+@using CorporateTracker.Application.Features.Expenses.Commands.UpdateExpense
+@using CorporateTracker.Application.Features.Expenses.Commands.DeleteExpense
+@using CorporateTracker.Application.Features.Expenses.Commands.UpdateExpenseStatus
+@using CorporateTracker.Application.Features.Expenses.Queries.GetExpensesWithPagination
+@using CorporateTracker.Application.Features.Departments.Queries.GetDepartments
+@inject MediatR.ISender Mediator
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>One-off Expenses - CorpTracker</PageTitle>
+
+<div class="container-fluid py-4">
+    <!-- Header -->
+    <div class="page-header mb-4 d-flex justify-content-between align-items-center">
+        <div>
+            <h1 class="page-header-title m-0">One-off Expenses</h1>
+            <p class="page-header-sub m-0">Submit, track, and approve corporate purchases and expenses</p>
+        </div>
+        <button class="btn btn-primary d-flex align-items-center" @onclick="OpenAddModal">
+            <svg class="me-1" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="12" y1="5" x2="12" y2="19"/>
+                <line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+            <span>Submit Expense</span>
+        </button>
+    </div>
+
+    <!-- Filters Section -->
+    <div class="glass-card p-4 mb-4">
+        <div class="row g-3">
+            <!-- Search -->
+            <div class="col-12 col-md-3">
+                <label class="form-label">Search Expenses</label>
+                <input type="text" class="form-control" 
+                       placeholder="Search by title, department, submitter..." 
+                       @bind-value="_searchTerm" @bind-value:event="oninput" @onkeyup="HandleSearchKeyup" />
+            </div>
+            
+            <!-- Category filter -->
+            <div class="col-12 col-sm-6 col-md-3">
+                <label class="form-label">Category</label>
+                <select class="form-select" @bind="_selectedCategory">
+                    <option value="">All Categories</option>
+                    @foreach (var cat in Enum.GetValues<ExpenseCategory>())
+                    {
+                        <option value="@cat">@cat</option>
+                    }
+                </select>
+            </div>
+
+            <!-- Status filter -->
+            <div class="col-12 col-sm-6 col-md-2">
+                <label class="form-label">Status</label>
+                <select class="form-select" @bind="_selectedStatus">
+                    <option value="">All Statuses</option>
+                    @foreach (var st in Enum.GetValues<ExpenseStatus>())
+                    {
+                        <option value="@st">@st</option>
+                    }
+                </select>
+            </div>
+
+            <!-- Department filter -->
+            <div class="col-12 col-sm-6 col-md-2">
+                <label class="form-label">Department</label>
+                <select class="form-select" @bind="_selectedDepartmentId">
+                    <option value="">All Departments</option>
+                    @foreach (var d in _departments)
+                    {
+                        <option value="@d.Id">@d.Name</option>
+                    }
+                </select>
+            </div>
+
+            <!-- Apply filter button -->
+            <div class="col-12 col-sm-6 col-md-2 d-flex align-items-end">
+                <button class="btn btn-secondary w-100" @onclick="ApplyFilters">Apply Filters</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Data Grid -->
+    @if (_expensesList == null)
+    {
+        <div class="text-center py-5">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading Expenses...</span>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="glass-card p-0 overflow-hidden">
+            <div class="table-responsive">
+                <table class="data-table w-100 align-middle">
+                    <thead>
+                        <tr>
+                            <th class="ps-4 cursor-pointer" @onclick='() => Sort("Title")'>
+                                Title @GetSortArrow("Title")
+                            </th>
+                            <th class="cursor-pointer" @onclick='() => Sort("Category")'>
+                                Category @GetSortArrow("Category")
+                            </th>
+                            <th class="cursor-pointer" @onclick='() => Sort("Department")'>
+                                Department @GetSortArrow("Department")
+                            </th>
+                            <th class="cursor-pointer text-center" @onclick='() => Sort("Amount")'>
+                                Amount @GetSortArrow("Amount")
+                            </th>
+                            <th class="cursor-pointer text-center" @onclick='() => Sort("PaymentDate")'>
+                                Payment Date @GetSortArrow("PaymentDate")
+                            </th>
+                            <th class="cursor-pointer" @onclick='() => Sort("SubmittedBy")'>
+                                Submitted By @GetSortArrow("SubmittedBy")
+                            </th>
+                            <th class="cursor-pointer text-center" @onclick='() => Sort("Status")'>
+                                Status @GetSortArrow("Status")
+                            </th>
+                            @if (IsApprover)
+                            {
+                                <th class="text-end pe-4" style="width: 15%;">Approvals</th>
+                            }
+                            <th class="text-end pe-4" style="width: 10%;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!_expensesList.Items.Any())
+                        {
+                            <tr>
+                                <td colspan="@(IsApprover ? 9 : 8)" class="text-center py-5" style="color: var(--text-secondary);">
+                                    No expenses found matching the selected criteria.
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var exp in _expensesList.Items)
+                            {
+                                <tr>
+                                    <td class="fw-bold ps-4" style="max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="@exp.Title">@exp.Title</td>
+                                    <td>
+                                        <span class="badge badge-neutral">@exp.Category</span>
+                                    </td>
+                                    <td><span class="badge badge-neutral">@exp.DepartmentName</span></td>
+                                    <td class="text-center fw-bold">@exp.Amount.ToString("C2")</td>
+                                    <td class="text-center" style="white-space: nowrap;">@exp.PaymentDate.ToString("yyyy-MM-dd")</td>
+                                    <td style="white-space: nowrap;">@exp.SubmittedByName</td>
+                                    <td class="text-center">
+                                        <span class="badge @GetStatusBadgeClass(exp.Status).Replace("bg-", "badge-")">
+                                            @exp.Status
+                                        </span>
+                                    </td>
+                                    @if (IsApprover)
+                                    {
+                                        <td class="text-end pe-4">
+                                            @if (exp.Status == ExpenseStatus.Pending)
+                                            {
+                                                <button class="btn btn-sm btn-success me-1" @onclick="() => UpdateExpenseStatusAsync(exp.Id, ExpenseStatus.Approved)" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;">
+                                                    Approve
+                                                </button>
+                                                <button class="btn btn-sm btn-danger" @onclick="() => UpdateExpenseStatusAsync(exp.Id, ExpenseStatus.Rejected)" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;">
+                                                    Reject
+                                                </button>
+                                            }
+                                            else
+                                            {
+                                                <span class="small" style="color: var(--text-muted);">Decided</span>
+                                            }
+                                        </td>
+                                    }
+                                    <td class="text-end pe-4">
+                                        <div class="d-inline-flex gap-1">
+                                            <button class="btn btn-icon btn-secondary" @onclick="() => OpenEditModal(exp)" title="Edit">
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4z"/>
+                                            </svg>
+                                        </button>
+                                        <button class="btn btn-icon btn-danger" @onclick="() => ConfirmDeleteExpenseAsync(exp.Id)" title="Delete">
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                <polyline points="3 6 5 6 21 6"/>
+                                                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                                            </svg>
+                                        </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Pagination footer -->
+            <div class="d-flex justify-content-between align-items-center p-3 px-4 border-top" style="border-color: var(--border-subtle);">
+                <span class="small" style="color: var(--text-secondary);">
+                    Showing Page @_currentPage of @_expensesList.TotalPages (Total @_expensesList.TotalCount expenses)
+                </span>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-secondary btn-sm" @onclick="PrevPage" disabled="@(!_expensesList.HasPreviousPage)">
+                        Previous
+                    </button>
+                    <button class="btn btn-secondary btn-sm" @onclick="NextPage" disabled="@(!_expensesList.HasNextPage)">
+                        Next
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<!-- Modal Form Dialog (Submit/Edit Expense) -->
+@if (_showModal)
+{
+    <div class="modal-backdrop d-flex align-items-center justify-content-center">
+        <div class="modal-panel w-100" style="max-width: 550px;">
+            <div class="modal-header d-flex justify-content-between align-items-center">
+                <h4 class="fw-bold m-0">@(_isEditMode ? "Edit Expense" : "Submit One-off Expense")</h4>
+                <button type="button" class="btn-close" style="filter: invert(1);" @onclick="CloseModal"></button>
+            </div>
+            
+            <div class="modal-body">
+                @if (_validationErrors.Any())
+                {
+                    <div class="alert alert-danger py-2 px-3 mb-4 rounded border-0">
+                        <ul class="m-0 ps-3">
+                            @foreach (var err in _validationErrors)
+                            {
+                                <li><small>@err</small></li>
+                            }
+                        </ul>
+                    </div>
+                }
+
+                <EditForm Model="_formModel" OnValidSubmit="SaveExpenseAsync">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label">Expense Title / Description</label>
+                            <InputText class="form-control" @bind-Value="_formModel.Title" required placeholder="e.g. Flight to Marketing Conference" />
+                        </div>
+
+                        <div class="col-12 col-sm-6">
+                            <label class="form-label">Amount</label>
+                            <InputNumber class="form-control" @bind-Value="_formModel.Amount" required />
+                        </div>
+
+                        <div class="col-12 col-sm-6">
+                            <label class="form-label">Allocated Department</label>
+                            <InputSelect class="form-select" @bind-Value="_formModel.DepartmentId" required>
+                                <option value="">-- Select Department --</option>
+                                @foreach (var d in _departments)
+                                {
+                                    <option value="@d.Id.ToString()">@d.Name</option>
+                                }
+                            </InputSelect>
+                        </div>
+
+                        <div class="col-12 col-sm-6">
+                            <label class="form-label">Category</label>
+                            <InputSelect class="form-select" @bind-Value="_formModel.Category" required>
+                                @foreach (var cat in Enum.GetValues<ExpenseCategory>())
+                                {
+                                    <option value="@cat">@cat</option>
+                                }
+                            </InputSelect>
+                        </div>
+
+                        <div class="col-12 col-sm-6">
+                            <label class="form-label">Payment Date</label>
+                            <InputDate class="form-control" @bind-Value="_formModel.PaymentDate" required />
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label">Receipt URL (Optional)</label>
+                            <InputText class="form-control" @bind-Value="_formModel.ReceiptUrl" placeholder="https://example.com/receipt.pdf" />
+                        </div>
+                    </div>
+
+                    <div class="modal-footer d-flex justify-content-end gap-2 mt-4 pt-3">
+                        <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">@(_isEditMode ? "Update Expense" : "Submit for Approval")</button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private PaginatedList<ExpenseDto>? _expensesList;
+    private List<DepartmentDto> _departments = new();
+
+    private string _searchTerm = string.Empty;
+    private string? _selectedCategory;
+    private string? _selectedStatus;
+    private string? _selectedDepartmentId;
+
+    private int _currentPage = 1;
+    private string _sortColumn = "PaymentDate";
+    private string _sortOrder = "desc";
+
+    private Guid _currentUserId;
+    private string _currentUserRole = string.Empty;
+
+    private bool _showModal = false;
+    private bool _isEditMode = false;
+    private List<string> _validationErrors = new();
+    private ExpenseFormModel _formModel = new();
+
+    private bool IsApprover => _currentUserRole == nameof(UserRole.Admin) || 
+                              _currentUserRole == nameof(UserRole.Finance) || 
+                              _currentUserRole == nameof(UserRole.Manager);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        _currentUserId = Guid.Parse(user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? Guid.Empty.ToString());
+        _currentUserRole = user.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? string.Empty;
+
+        _departments = await Mediator.Send(new GetDepartmentsQuery());
+        await LoadGridAsync();
+    }
+
+    private async Task LoadGridAsync()
+    {
+        ExpenseCategory? categoryFilter = !string.IsNullOrEmpty(_selectedCategory) ? Enum.Parse<ExpenseCategory>(_selectedCategory) : null;
+        ExpenseStatus? statusFilter = !string.IsNullOrEmpty(_selectedStatus) ? Enum.Parse<ExpenseStatus>(_selectedStatus) : null;
+        Guid? deptGuid = !string.IsNullOrEmpty(_selectedDepartmentId) ? Guid.Parse(_selectedDepartmentId) : null;
+
+        var query = new GetExpensesWithPaginationQuery
+        {
+            PageNumber = _currentPage,
+            PageSize = 8,
+            SearchTerm = _searchTerm,
+            Category = categoryFilter,
+            Status = statusFilter,
+            DepartmentId = deptGuid,
+            SortColumn = _sortColumn,
+            SortOrder = _sortOrder
+        };
+
+        // Employees should only see their own submitted expenses, whereas Managers/Finance/Admins can see everything.
+        if (_currentUserRole == nameof(UserRole.Employee))
+        {
+            query = query with { SubmittedById = _currentUserId };
+        }
+
+        _expensesList = await Mediator.Send(query);
+        StateHasChanged();
+    }
+
+    private async Task ApplyFilters()
+    {
+        _currentPage = 1;
+        await LoadGridAsync();
+    }
+
+    private async Task HandleSearchKeyup(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await ApplyFilters();
+        }
+    }
+
+    private async Task Sort(string column)
+    {
+        if (_sortColumn == column)
+        {
+            _sortOrder = _sortOrder == "asc" ? "desc" : "asc";
+        }
+        else
+        {
+            _sortColumn = column;
+            _sortOrder = "asc";
+        }
+        await LoadGridAsync();
+    }
+
+    private string GetSortArrow(string column)
+    {
+        if (_sortColumn != column) return string.Empty;
+        return _sortOrder == "asc" ? "↑" : "↓";
+    }
+
+    private async Task NextPage()
+    {
+        if (_expensesList?.HasNextPage == true)
+        {
+            _currentPage++;
+            await LoadGridAsync();
+        }
+    }
+
+    private async Task PrevPage()
+    {
+        if (_expensesList?.HasPreviousPage == true)
+        {
+            _currentPage--;
+            await LoadGridAsync();
+        }
+    }
+
+    private string GetStatusBadgeClass(ExpenseStatus status)
+    {
+        return status switch
+        {
+            ExpenseStatus.Approved => "bg-success",
+            ExpenseStatus.Pending => "bg-warning",
+            ExpenseStatus.Rejected => "bg-danger",
+            _ => "bg-secondary"
+        };
+    }
+
+    private void OpenAddModal()
+    {
+        _isEditMode = false;
+        _validationErrors.Clear();
+        
+        _formModel = new ExpenseFormModel
+        {
+            PaymentDate = DateTime.UtcNow,
+            Category = ExpenseCategory.Software,
+            DepartmentId = _departments.FirstOrDefault()?.Id.ToString() ?? string.Empty
+        };
+        _showModal = true;
+    }
+
+    private void OpenEditModal(ExpenseDto exp)
+    {
+        _isEditMode = true;
+        _validationErrors.Clear();
+        _formModel = new ExpenseFormModel
+        {
+            Id = exp.Id,
+            Title = exp.Title,
+            Amount = exp.Amount,
+            Category = exp.Category,
+            PaymentDate = exp.PaymentDate,
+            ReceiptUrl = exp.ReceiptUrl,
+            DepartmentId = exp.DepartmentId.ToString()
+        };
+        _showModal = true;
+    }
+
+    private void CloseModal()
+    {
+        _showModal = false;
+        _isEditMode = false;
+        _validationErrors.Clear();
+    }
+
+    private async Task SaveExpenseAsync()
+    {
+        _validationErrors.Clear();
+
+        if (!Guid.TryParse(_formModel.DepartmentId, out var deptId) || deptId == Guid.Empty)
+        {
+            _validationErrors.Add("Department selection is required.");
+        }
+
+        if (_validationErrors.Any()) return;
+
+        try
+        {
+            if (_isEditMode)
+            {
+                var command = new UpdateExpenseCommand
+                {
+                    Id = _formModel.Id!.Value,
+                    Title = _formModel.Title,
+                    Amount = _formModel.Amount,
+                    Category = _formModel.Category,
+                    PaymentDate = _formModel.PaymentDate,
+                    ReceiptUrl = _formModel.ReceiptUrl,
+                    DepartmentId = deptId
+                };
+                var result = await Mediator.Send(command);
+                if (result.IsSuccess)
+                {
+                    CloseModal();
+                    await LoadGridAsync();
+                }
+                else
+                {
+                    _validationErrors.AddRange(result.Errors);
+                }
+            }
+            else
+            {
+                var command = new CreateExpenseCommand
+                {
+                    Title = _formModel.Title,
+                    Amount = _formModel.Amount,
+                    Category = _formModel.Category,
+                    PaymentDate = _formModel.PaymentDate,
+                    ReceiptUrl = _formModel.ReceiptUrl,
+                    DepartmentId = deptId,
+                    SubmittedById = _currentUserId
+                };
+
+                var result = await Mediator.Send(command);
+                if (result.IsSuccess)
+                {
+                    CloseModal();
+                    await LoadGridAsync();
+                }
+                else
+                {
+                    _validationErrors.AddRange(result.Errors);
+                }
+            }
+        }
+        catch (FluentValidation.ValidationException valEx)
+        {
+            _validationErrors.AddRange(valEx.Errors.Select(e => e.ErrorMessage));
+        }
+        catch (Exception ex)
+        {
+            _validationErrors.Add("An error occurred while saving: " + ex.Message);
+        }
+    }
+
+    private async Task UpdateExpenseStatusAsync(Guid id, ExpenseStatus newStatus)
+    {
+        try
+        {
+            var command = new UpdateExpenseStatusCommand(id, newStatus);
+            var result = await Mediator.Send(command);
+            if (result.IsSuccess)
+            {
+                await LoadGridAsync();
+            }
+        }
+        catch (Exception)
+        {
+            // Log or display error if necessary
+        }
+    }
+
+    private async Task ConfirmDeleteExpenseAsync(Guid id)
+    {
+        try
+        {
+            var result = await Mediator.Send(new DeleteExpenseCommand(id));
+            if (result.IsSuccess)
+            {
+                await LoadGridAsync();
+            }
+        }
+        catch (Exception)
+        {
+            // Log or display error if necessary
+        }
+    }
+
+    // Local model for EditForm
+    public class ExpenseFormModel
+    {
+        public Guid? Id { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public decimal Amount { get; set; }
+        public ExpenseCategory Category { get; set; } = ExpenseCategory.Software;
+        public DateTime PaymentDate { get; set; }
+        public string? ReceiptUrl { get; set; }
+        public string DepartmentId { get; set; } = string.Empty;  // Use string for InputSelect binding
+    }
+}

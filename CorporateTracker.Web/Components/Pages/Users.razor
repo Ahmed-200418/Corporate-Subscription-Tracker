@@ -1,0 +1,614 @@
+@page "/users"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+@using CorporateTracker.Application.Features.Auth.Queries.GetUsers
+@using CorporateTracker.Application.Features.Auth.Commands.CreateUser
+@using CorporateTracker.Application.Features.Auth.Commands.UpdateUser
+@using CorporateTracker.Application.Features.Auth.Commands.DeleteUser
+@using CorporateTracker.Application.Features.Auth.Commands.AdminResetPassword
+@using CorporateTracker.Application.Features.Departments.Queries.GetDepartments
+@using CorporateTracker.Application.DTOs
+@using CorporateTracker.Domain.Enums
+@inject MediatR.ISender Mediator
+@inject CorporateTracker.Application.Common.Interfaces.INotificationService NotificationService
+
+<PageHeader Title="User Management" Subtitle="Manage system users, roles, and departments">
+    <Actions>
+        <button class="btn btn-primary" @onclick="OpenCreateModal">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="me-1">
+                <line x1="12" y1="5" x2="12" y2="19"/>
+                <line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+            Add User
+        </button>
+    </Actions>
+</PageHeader>
+
+<div class="row g-4 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="kpi-card">
+            <div class="kpi-label">Total Users</div>
+            <div class="kpi-value">@_users.Count</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="kpi-card">
+            <div class="kpi-label">Admins</div>
+            <div class="kpi-value">@_users.Count(u => u.Role == UserRole.Admin)</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="kpi-card">
+            <div class="kpi-label">Finance</div>
+            <div class="kpi-value">@_users.Count(u => u.Role == UserRole.Finance)</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="kpi-card">
+            <div class="kpi-label">Other</div>
+            <div class="kpi-value">@_users.Count(u => u.Role == UserRole.Manager || u.Role == UserRole.Employee)</div>
+        </div>
+    </div>
+</div>
+
+<div class="glass-card p-3 mb-4">
+    <div class="row g-3 align-items-center">
+        <div class="col-md-5">
+            <input type="text" class="form-control" placeholder="Search by name or email..." @bind="_search" @bind:event="oninput" @onkeyup="ApplyFilters" />
+        </div>
+        <div class="col-md-4">
+            <select class="form-select" @bind="_roleFilter" @bind:after="FilterLocal">
+                <option value="">All Roles</option>
+                <option value="Admin">Admin</option>
+                <option value="Finance">Finance</option>
+                <option value="Manager">Manager</option>
+                <option value="Employee">Employee</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <button class="btn btn-secondary w-100" @onclick="LoadUsers">Refresh List</button>
+        </div>
+    </div>
+</div>
+
+@if (_loading)
+{
+    <div class="d-flex justify-content-center p-5">
+        <div class="spinner-border text-accent" role="status"></div>
+    </div>
+}
+else if (_filteredUsers.Count == 0)
+{
+    <div class="empty-state p-5 text-center">
+        <p class="text-muted">No users found.</p>
+    </div>
+}
+else
+{
+    <div class="table-responsive glass-card p-3">
+        <table class="data-table w-100">
+            <thead>
+                <tr>
+                    <th>USER</th>
+                    <th>ROLE</th>
+                    <th>DEPARTMENT</th>
+                    <th>STATUS</th>
+                    <th class="text-end">ACTIONS</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var user in _filteredUsers)
+                {
+                    <tr>
+                        <td class="align-middle">
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="avatar avatar-sm">@GetInitials(user.FullName)</div>
+                                <div>
+                                    <div class="fw-bold text-primary-hover">@user.FullName</div>
+                                    <div class="text-muted small">@user.Email</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="align-middle">
+                            <span class="role-badge @GetRoleBadgeClass(user.Role)">@user.Role</span>
+                        </td>
+                        <td class="align-middle">
+                            @(string.IsNullOrEmpty(user.DepartmentName) ? "None" : user.DepartmentName)
+                        </td>
+                        <td class="align-middle">
+                            <span class="badge badge-success">Active</span>
+                        </td>
+                        <td class="align-middle text-end">
+                            <div class="d-inline-flex gap-2">
+                                <button class="btn btn-sm btn-secondary" @onclick="() => OpenEditModal(user)" title="Edit User">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4Z"/></svg>
+                                    Edit
+                                </button>
+                                <button class="btn btn-sm btn-secondary" @onclick="() => OpenResetModal(user)" title="Reset Password">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                                    Reset
+                                </button>
+                                <button class="btn btn-sm btn-danger" @onclick="() => OpenDeleteModal(user)" title="Delete User">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                                    Delete
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@* 1. CREATE USER MODAL *@
+@if (_showCreateModal)
+{
+    <div class="modal-backdrop">
+        <div class="modal-panel glass-card">
+            <div class="modal-header">
+                <h5 class="m-0">Create New User</h5>
+                <button type="button" class="btn-close" @onclick="CloseModals" style="background:transparent; border:none; color:var(--text-primary); font-size:1.25rem;">&times;</button>
+            </div>
+            <div class="modal-body">
+                @if (!string.IsNullOrEmpty(_errorMessage))
+                {
+                    <div class="alert alert-danger p-2 mb-3" style="font-size:0.85rem;">@_errorMessage</div>
+                }
+                <div class="mb-3">
+                    <label class="form-label">Full Name</label>
+                    <input type="text" class="form-control" @bind="_createForm.FullName" placeholder="e.g. John Doe" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Email Address</label>
+                    <input type="email" class="form-control" @bind="_createForm.Email" placeholder="e.g. john@company.com" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Initial Password</label>
+                    <input type="password" class="form-control" @bind="_createForm.Password" placeholder="Minimum 6 characters" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">System Role</label>
+                    <select class="form-select" @bind="_createForm.Role">
+                        <option value="Employee">Employee</option>
+                        <option value="Manager">Manager</option>
+                        <option value="Finance">Finance</option>
+                        <option value="Admin">Admin</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Department</label>
+                    <select class="form-select" @bind="_createForm.DepartmentId">
+                        <option value="">No Department / General</option>
+                        @foreach (var d in _departments)
+                        {
+                            <option value="@d.Id.ToString()">@d.Name (@d.Code)</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseModals">Cancel</button>
+                <button class="btn btn-primary" @onclick="HandleCreateUser">Create User</button>
+            </div>
+        </div>
+    </div>
+}
+
+@* 2. EDIT USER MODAL *@
+@if (_showEditModal && _editingUser != null)
+{
+    <div class="modal-backdrop">
+        <div class="modal-panel glass-card">
+            <div class="modal-header">
+                <h5 class="m-0">Edit User — @_editingUser.FullName</h5>
+                <button type="button" class="btn-close" @onclick="CloseModals" style="background:transparent; border:none; color:var(--text-primary); font-size:1.25rem;">&times;</button>
+            </div>
+            <div class="modal-body">
+                @if (!string.IsNullOrEmpty(_errorMessage))
+                {
+                    <div class="alert alert-danger p-2 mb-3" style="font-size:0.85rem;">@_errorMessage</div>
+                }
+                <div class="mb-3">
+                    <label class="form-label">Full Name</label>
+                    <input type="text" class="form-control" @bind="_editForm.FullName" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Email Address</label>
+                    <input type="email" class="form-control" @bind="_editForm.Email" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">System Role</label>
+                    <select class="form-select" @bind="_editForm.Role">
+                        <option value="Employee">Employee</option>
+                        <option value="Manager">Manager</option>
+                        <option value="Finance">Finance</option>
+                        <option value="Admin">Admin</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Department</label>
+                    <select class="form-select" @bind="_editForm.DepartmentId">
+                        <option value="">No Department / General</option>
+                        @foreach (var d in _departments)
+                        {
+                            <option value="@d.Id.ToString()">@d.Name (@d.Code)</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseModals">Cancel</button>
+                <button class="btn btn-primary" @onclick="HandleUpdateUser">Save Changes</button>
+            </div>
+        </div>
+    </div>
+}
+
+@* 3. RESET PASSWORD MODAL *@
+@if (_showResetModal && _resetUser != null)
+{
+    <div class="modal-backdrop">
+        <div class="modal-panel glass-card" style="max-width: 420px;">
+            <div class="modal-header">
+                <h5 class="m-0">Reset Password</h5>
+                <button type="button" class="btn-close" @onclick="CloseModals" style="background:transparent; border:none; color:var(--text-primary); font-size:1.25rem;">&times;</button>
+            </div>
+            <div class="modal-body">
+                @if (!string.IsNullOrEmpty(_errorMessage))
+                {
+                    <div class="alert alert-danger p-2 mb-3" style="font-size:0.85rem;">@_errorMessage</div>
+                }
+                <p class="text-secondary small">Reset password for <strong>@_resetUser.FullName</strong> (@_resetUser.Email).</p>
+                <div class="mb-3">
+                    <label class="form-label">New Password</label>
+                    <input type="password" class="form-control" @bind="_newPassword" placeholder="Minimum 6 characters" />
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseModals">Cancel</button>
+                <button class="btn btn-primary" @onclick="HandleResetPassword">Update Password</button>
+            </div>
+        </div>
+    </div>
+}
+
+@* 4. DELETE CONFIRM MODAL *@
+@if (_showDeleteModal && _deletingUser != null)
+{
+    <div class="modal-backdrop">
+        <div class="modal-panel glass-card" style="max-width: 420px;">
+            <div class="modal-header">
+                <h5 class="m-0 text-danger">Delete User Account</h5>
+                <button type="button" class="btn-close" @onclick="CloseModals" style="background:transparent; border:none; color:var(--text-primary); font-size:1.25rem;">&times;</button>
+            </div>
+            <div class="modal-body">
+                @if (!string.IsNullOrEmpty(_errorMessage))
+                {
+                    <div class="alert alert-danger p-2 mb-3" style="font-size:0.85rem;">@_errorMessage</div>
+                }
+                <p>Are you sure you want to delete user account for <strong>@_deletingUser.FullName</strong>?</p>
+                <p class="text-danger small mb-0">This operation is permanent and all associated expense submissions may be orphaned.</p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseModals">Cancel</button>
+                <button class="btn btn-danger" @onclick="HandleDeleteUser">Confirm Delete</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_showToast)
+{
+    <div class="position-fixed bottom-0 end-0 p-3" style="z-index: 1100">
+        <div class="toast show align-items-center text-white bg-success border-0 shadow-lg">
+            <div class="d-flex">
+                <div class="toast-body">
+                    @_toastMsg
+                </div>
+                <button type="button" class="btn-close btn-close-white me-2 m-auto" @onclick="() => _showToast = false" style="background:transparent; border:none; color:white; font-weight:bold;">&times;</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<UserDto> _users = new();
+    private List<UserDto> _filteredUsers = new();
+    private List<DepartmentDto> _departments = new();
+    private string _search = "";
+    private string _roleFilter = "";
+    private bool _loading = true;
+
+    // Modals visibility
+    private bool _showCreateModal = false;
+    private bool _showEditModal = false;
+    private bool _showResetModal = false;
+    private bool _showDeleteModal = false;
+
+    // Error messages
+    private string _errorMessage = "";
+
+    // Action Targets & Form Objects
+    private UserDto? _editingUser = null;
+    private UserDto? _resetUser = null;
+    private UserDto? _deletingUser = null;
+
+    private CreateUserFormModel _createForm = new();
+    private EditUserFormModel _editForm = new();
+    private string _newPassword = "";
+
+    // Toast Info
+    private bool _showToast = false;
+    private string _toastMsg = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDepartments();
+        await LoadUsers();
+    }
+
+    private async Task LoadDepartments()
+    {
+        _departments = await Mediator.Send(new GetDepartmentsQuery());
+    }
+
+    private async Task LoadUsers()
+    {
+        _loading = true;
+        UserRole? roleFilter = null;
+        if (Enum.TryParse<UserRole>(_roleFilter, out var parsedRole))
+        {
+            roleFilter = parsedRole;
+        }
+
+        var query = new GetUsersQuery
+        {
+            SearchTerm = _search,
+            RoleFilter = roleFilter
+        };
+
+        _users = await Mediator.Send(query);
+        _filteredUsers = _users;
+        _loading = false;
+    }
+
+    private void ApplyFilters(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        FilterLocal();
+    }
+
+    private void FilterLocal()
+    {
+        var query = _users.AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(_search))
+        {
+            var s = _search.ToLower();
+            query = query.Where(u => u.FullName.ToLower().Contains(s) || u.Email.ToLower().Contains(s));
+        }
+
+        if (!string.IsNullOrWhiteSpace(_roleFilter) && Enum.TryParse<UserRole>(_roleFilter, out var parsedRole))
+        {
+            query = query.Where(u => u.Role == parsedRole);
+        }
+
+        _filteredUsers = query.ToList();
+    }
+
+    // CREATE ACTION
+    private void OpenCreateModal()
+    {
+        _createForm = new CreateUserFormModel();
+        _errorMessage = "";
+        _showCreateModal = true;
+    }
+
+    private async Task HandleCreateUser()
+    {
+        if (string.IsNullOrWhiteSpace(_createForm.FullName)) { _errorMessage = "Full Name is required."; return; }
+        if (string.IsNullOrWhiteSpace(_createForm.Email)) { _errorMessage = "Email Address is required."; return; }
+        if (string.IsNullOrWhiteSpace(_createForm.Password) || _createForm.Password.Length < 6) { _errorMessage = "Password must be at least 6 characters."; return; }
+
+        Guid? deptId = null;
+        if (Guid.TryParse(_createForm.DepartmentId, out var parsedDeptId)) deptId = parsedDeptId;
+
+        var cmd = new CreateUserCommand(
+            _createForm.Email,
+            _createForm.Password,
+            _createForm.FullName,
+            _createForm.Role,
+            deptId
+        );
+
+        var result = await Mediator.Send(cmd);
+        if (result.IsSuccess)
+        {
+            // Trigger welcome notification!
+            await NotificationService.AddNotificationAsync(
+                _createForm.Email,
+                "Welcome to CorpTracker!",
+                "An administrator created your account. Set up your workflow today.",
+                "info"
+            );
+
+            ShowToast($"User {_createForm.FullName} created successfully!");
+            _showCreateModal = false;
+            await LoadUsers();
+        }
+        else
+        {
+            _errorMessage = string.Join(", ", result.Errors);
+        }
+    }
+
+    // EDIT ACTION
+    private void OpenEditModal(UserDto user)
+    {
+        _editingUser = user;
+        _editForm = new EditUserFormModel
+        {
+            FullName = user.FullName,
+            Email = user.Email,
+            Role = user.Role,
+            DepartmentId = user.DepartmentId?.ToString() ?? ""
+        };
+        _errorMessage = "";
+        _showEditModal = true;
+    }
+
+    private async Task HandleUpdateUser()
+    {
+        if (_editingUser == null) return;
+        if (string.IsNullOrWhiteSpace(_editForm.FullName)) { _errorMessage = "Full Name is required."; return; }
+        if (string.IsNullOrWhiteSpace(_editForm.Email)) { _errorMessage = "Email Address is required."; return; }
+
+        Guid? deptId = null;
+        if (Guid.TryParse(_editForm.DepartmentId, out var parsedDeptId)) deptId = parsedDeptId;
+
+        var cmd = new UpdateUserCommand(
+            _editingUser.Id,
+            _editForm.Email,
+            _editForm.FullName,
+            _editForm.Role,
+            deptId
+        );
+
+        var result = await Mediator.Send(cmd);
+        if (result.IsSuccess)
+        {
+            ShowToast("User profile updated successfully!");
+            _showEditModal = false;
+            await LoadUsers();
+        }
+        else
+        {
+            _errorMessage = string.Join(", ", result.Errors);
+        }
+    }
+
+    // RESET PASSWORD
+    private void OpenResetModal(UserDto user)
+    {
+        _resetUser = user;
+        _newPassword = "";
+        _errorMessage = "";
+        _showResetModal = true;
+    }
+
+    private async Task HandleResetPassword()
+    {
+        if (_resetUser == null) return;
+        if (string.IsNullOrWhiteSpace(_newPassword) || _newPassword.Length < 6)
+        {
+            _errorMessage = "Password must be at least 6 characters.";
+            return;
+        }
+
+        var cmd = new AdminResetPasswordCommand(_resetUser.Id, _newPassword);
+        var result = await Mediator.Send(cmd);
+
+        if (result.IsSuccess)
+        {
+            await NotificationService.AddNotificationAsync(
+                _resetUser.Email,
+                "Password Reset by Admin",
+                "Your password has been updated by an administrator. Please log in with your new password.",
+                "warning"
+            );
+
+            ShowToast($"Password reset successfully for {_resetUser.FullName}!");
+            _showResetModal = false;
+        }
+        else
+        {
+            _errorMessage = string.Join(", ", result.Errors);
+        }
+    }
+
+    // DELETE ACTION
+    private void OpenDeleteModal(UserDto user)
+    {
+        _deletingUser = user;
+        _errorMessage = "";
+        _showDeleteModal = true;
+    }
+
+    private async Task HandleDeleteUser()
+    {
+        if (_deletingUser == null) return;
+
+        var cmd = new DeleteUserCommand(_deletingUser.Id);
+        var result = await Mediator.Send(cmd);
+
+        if (result.IsSuccess)
+        {
+            ShowToast($"User account deleted successfully.");
+            _showDeleteModal = false;
+            await LoadUsers();
+        }
+        else
+        {
+            _errorMessage = string.Join(", ", result.Errors);
+        }
+    }
+
+    private void CloseModals()
+    {
+        _showCreateModal = false;
+        _showEditModal = false;
+        _showResetModal = false;
+        _showDeleteModal = false;
+        _editingUser = null;
+        _resetUser = null;
+        _deletingUser = null;
+    }
+
+    private void ShowToast(string message)
+    {
+        _toastMsg = message;
+        _showToast = true;
+        _ = HideToastAfterDelay();
+    }
+
+    private async Task HideToastAfterDelay()
+    {
+        await Task.Delay(3000);
+        _showToast = false;
+        StateHasChanged();
+    }
+
+    private string GetRoleBadgeClass(UserRole role) => role switch
+    {
+        UserRole.Admin => "admin",
+        UserRole.Finance => "finance",
+        UserRole.Manager => "manager",
+        UserRole.Employee => "employee",
+        _ => "text-secondary"
+    };
+
+    private string GetInitials(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "U";
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 1) return parts[0][..1].ToUpper();
+        return (parts[0][..1] + parts[^1][..1]).ToUpper();
+    }
+
+    // Inner Form Helper Classes
+    private class CreateUserFormModel
+    {
+        public string FullName { get; set; } = "";
+        public string Email { get; set; } = "";
+        public string Password { get; set; } = "";
+        public UserRole Role { get; set; } = UserRole.Employee;
+        public string DepartmentId { get; set; } = "";
+    }
+
+    private class EditUserFormModel
+    {
+        public string FullName { get; set; } = "";
+        public string Email { get; set; } = "";
+        public UserRole Role { get; set; } = UserRole.Employee;
+        public string DepartmentId { get; set; } = "";
+    }
+}

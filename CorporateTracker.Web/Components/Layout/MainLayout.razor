@@ -1,0 +1,257 @@
+@inherits LayoutComponentBase
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavigationManager
+@inject CorporateTracker.Application.Common.Interfaces.INotificationService NotificationService
+@inject IJSRuntime JS
+@implements IDisposable
+
+<div class="app-shell">
+    <div class="sidebar @(_sidebarCollapsed ? "collapsed" : "")" id="sidebar">
+        <!-- Logo -->
+        <div class="sidebar-header">
+            <div class="sidebar-logo-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5">
+                    <rect x="3" y="3" width="18" height="18" rx="3"/>
+                    <path d="M7 14L10 11L13 14L17 10" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </div>
+            <span class="sidebar-logo-text">CorpTracker</span>
+        </div>
+        <!-- Nav -->
+        <NavMenu IsSidebarCollapsed="_sidebarCollapsed" />
+        <!-- Footer -->
+        <div class="sidebar-footer">
+            <AuthorizeView>
+                <Authorized>
+                    <button class="sidebar-collapse-btn" @onclick="ToggleSidebar">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            @if (_sidebarCollapsed)
+                            {
+                                <polyline points="9 18 15 12 9 6"/>
+                            }
+                            else
+                            {
+                                <polyline points="15 18 9 12 15 6"/>
+                            }
+                        </svg>
+                        @if (!_sidebarCollapsed) { <span>Collapse</span> }
+                    </button>
+                    <div class="sidebar-user">
+                        <div class="avatar avatar-sm">@(_userName?.Substring(0, 1).ToUpper() ?? "U")</div>
+                        @if (!_sidebarCollapsed)
+                        {
+                            <div class="truncate" style="flex: 1; min-width: 0;">
+                                <div style="font-size: 0.82rem; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">@_userName</div>
+                                <div style="font-size: 0.7rem; color: rgba(255,255,255,0.4);">@_userRole</div>
+                            </div>
+                        }
+                    </div>
+                </Authorized>
+            </AuthorizeView>
+        </div>
+    </div>
+
+    <div class="main-area">
+        <!-- Top Header -->
+        <header class="top-header">
+            <div class="header-left">
+                <span style="font-size: 0.95rem; font-weight: 600; color: var(--text-primary);">@GetPageTitle()</span>
+            </div>
+            <div class="header-right">
+                <ThemeToggle />
+                <AuthorizeView>
+                    <Authorized>
+                        <div style="position: relative;">
+                            <button class="header-icon-btn" title="Notifications" id="notification-bell-btn" @onclick="ToggleNotifications">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+                                    <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+                                </svg>
+                                @if (_notifications.Any(n => !n.IsRead))
+                                {
+                                    <span class="notification-dot"></span>
+                                }
+                            </button>
+
+                            @if (_showNotifications)
+                            {
+                                <div class="notifications-dropdown" id="notifications-dropdown-panel">
+                                    <div class="notifications-header">
+                                        <span>Notifications</span>
+                                        @if (_notifications.Any(n => !n.IsRead))
+                                        {
+                                            <button @onclick="MarkAllAsRead">Mark all read</button>
+                                        }
+                                    </div>
+                                    <div class="notifications-list">
+                                        @if (!_notifications.Any())
+                                        {
+                                            <div class="empty-state py-4 text-center">
+                                                <p class="text-muted mb-0" style="font-size: 0.8rem;">No new notifications</p>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            @foreach (var n in _notifications)
+                                            {
+                                                <div class="notification-item @(n.IsRead ? "" : "unread")" @onclick="() => MarkAsRead(n)">
+                                                    <div class="notification-icon-wrapper @n.Type">
+                                                        @if (n.Type == "success")
+                                                        {
+                                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                                                        }
+                                                        else if (n.Type == "warning")
+                                                        {
+                                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                                                        }
+                                                        else if (n.Type == "danger")
+                                                        {
+                                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                                                        }
+                                                        else
+                                                        {
+                                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                                                        }
+                                                    </div>
+                                                    <div class="notification-details">
+                                                        <div class="notification-title">@n.Title</div>
+                                                        <div class="notification-message">@n.Message</div>
+                                                        <div class="notification-time">@GetTimeAgo(n.CreatedAt)</div>
+                                                    </div>
+                                                </div>
+                                            }
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                        <a href="/profile" class="header-user-btn" style="text-decoration: none;">
+                            <div class="avatar avatar-sm">@(_userName?.Substring(0, 1).ToUpper() ?? "U")</div>
+                            <span class="d-none d-md-inline">@(_userName?.Split(' ')[0] ?? "User")</span>
+                        </a>
+                    </Authorized>
+                </AuthorizeView>
+            </div>
+        </header>
+
+        <!-- Page Content -->
+        <main class="page-content">
+            @Body
+        </main>
+    </div>
+</div>
+
+<div id="blazor-error-ui">
+    An unhandled error occurred. <a href="" class="reload">Reload</a>
+    <a class="dismiss">✕</a>
+</div>
+
+@code {
+    private bool _sidebarCollapsed = false;
+    private string? _userName;
+    private string? _userRole;
+    private string? _userEmail;
+    
+    private List<CorporateTracker.Application.DTOs.NotificationDto> _notifications = new();
+    private bool _showNotifications = false;
+    private DotNetObjectReference<MainLayout>? _dotNetRef;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        if (user.Identity?.IsAuthenticated == true)
+        {
+            _userName = user.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value ?? user.Identity.Name;
+            _userRole = user.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
+            _userEmail = user.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? user.Identity.Name;
+
+            NotificationService.OnNotificationsChanged += HandleNotificationsChanged;
+            await RefreshNotifications();
+        }
+    }
+
+    private async Task RefreshNotifications()
+    {
+        if (!string.IsNullOrEmpty(_userEmail))
+        {
+            _notifications = await NotificationService.GetNotificationsAsync(_userEmail);
+        }
+    }
+
+    private async void HandleNotificationsChanged()
+    {
+        await InvokeAsync(async () =>
+        {
+            await RefreshNotifications();
+            StateHasChanged();
+        });
+    }
+
+    private async Task ToggleNotifications()
+    {
+        _showNotifications = !_showNotifications;
+        if (_showNotifications)
+        {
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("notificationsInterop.registerClickOutside", "notifications-dropdown-panel", _dotNetRef);
+        }
+    }
+
+    [JSInvokable]
+    public void CloseDropdown()
+    {
+        _showNotifications = false;
+        StateHasChanged();
+    }
+
+    private async Task MarkAsRead(CorporateTracker.Application.DTOs.NotificationDto notification)
+    {
+        await NotificationService.MarkAsReadAsync(notification.Id);
+    }
+
+    private async Task MarkAllAsRead()
+    {
+        if (!string.IsNullOrEmpty(_userEmail))
+        {
+            await NotificationService.MarkAllAsReadAsync(_userEmail);
+        }
+    }
+
+    private string GetTimeAgo(DateTime dt)
+    {
+        var span = DateTime.Now - dt;
+        if (span.TotalMinutes < 1) return "Just now";
+        if (span.TotalMinutes < 60) return $"{(int)span.TotalMinutes}m ago";
+        if (span.TotalHours < 24) return $"{(int)span.TotalHours}h ago";
+        return $"{dt:MMM dd}";
+    }
+
+    private void ToggleSidebar() => _sidebarCollapsed = !_sidebarCollapsed;
+
+    private string GetPageTitle()
+    {
+        var uri = NavigationManager.Uri;
+        var path = new Uri(uri).PathAndQuery.TrimEnd('/');
+        return path switch
+        {
+            "" or "/" => "Dashboard",
+            "/expenses" => "Expenses",
+            "/subscriptions" => "Subscriptions",
+            "/users" => "User Management",
+            "/profile" => "My Profile",
+            "/settings" => "Settings",
+            "/reports" => "Reports & Analytics",
+            "/departments" => "Departments",
+            "/vendors" => "Vendors",
+            _ => "CorpTracker"
+        };
+    }
+
+    public void Dispose()
+    {
+        NotificationService.OnNotificationsChanged -= HandleNotificationsChanged;
+        _dotNetRef?.Dispose();
+    }
+}
+

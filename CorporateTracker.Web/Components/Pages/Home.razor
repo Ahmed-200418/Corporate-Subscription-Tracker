@@ -1,0 +1,287 @@
+@page "/"
+@attribute [Authorize]
+@inject MediatR.ISender Mediator
+
+<PageTitle>Dashboard - CorpTracker</PageTitle>
+
+@if (_stats == null)
+{
+    <div class="d-flex align-items-center justify-content-center py-5 min-vh-50">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Loading Dashboard...</span>
+        </div>
+    </div>
+}
+else
+{
+    <div class="container-fluid py-4">
+        <!-- Top Title and Refresh -->
+        <div class="page-header mb-4 d-flex justify-content-between align-items-center">
+            <div>
+                <h1 class="page-header-title m-0">Enterprise Overview</h1>
+                <p class="page-header-sub m-0">Corporate Expense & SaaS Subscription Analytics</p>
+            </div>
+            <button class="btn btn-secondary btn-sm d-flex align-items-center" @onclick="LoadDataAsync">
+                <svg class="me-1" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
+                </svg>
+                <span>Refresh</span>
+            </button>
+        </div>
+
+        <!-- KPI Cards Grid -->
+        <div class="row g-4 mb-4">
+            <!-- Monthly Burn -->
+            <div class="col-12 col-md-6 col-xl-3">
+                <div class="kpi-card accent h-100">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <span class="kpi-label">Monthly Burn Rate</span>
+                            <h3 class="kpi-value mt-2">@_stats.TotalMonthlyBurn.ToString("C0")</h3>
+                        </div>
+                        <div class="kpi-icon">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+                            </svg>
+                        </div>
+                    </div>
+                    <div class="kpi-sub mt-3">
+                        Active SaaS & Approved expenses this month
+                    </div>
+                </div>
+            </div>
+
+            <!-- Remaining Budget -->
+            <div class="col-12 col-md-6 col-xl-3">
+                <div class="kpi-card success h-100">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <span class="kpi-label">YTD Remaining Budget</span>
+                            <h3 class="kpi-value text-success mt-2">@_stats.RemainingBudget.ToString("C0")</h3>
+                        </div>
+                        <div class="kpi-icon">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10"/>
+                                <polyline points="12 6 12 12 16 14"/>
+                            </svg>
+                        </div>
+                    </div>
+                    <div class="progress-track mt-3" style="height: 6px;">
+                        <div class="progress-fill success" role="progressbar" 
+                             style="width: @(CalculateBudgetPercentage())%" 
+                             aria-valuenow="@_stats.TotalYtdSpend" 
+                             aria-valuemin="0" 
+                             aria-valuemax="@_stats.TotalAnnualBudget"></div>
+                    </div>
+                    <div class="d-flex justify-content-between kpi-sub mt-2">
+                        <span>YTD Spend: @_stats.TotalYtdSpend.ToString("C0")</span>
+                        <span>Budget: @_stats.TotalAnnualBudget.ToString("C0")</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SaaS Waste -->
+            <div class="col-12 col-md-6 col-xl-3">
+                <div class="kpi-card danger h-100">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <span class="kpi-label">SaaS Waste Detected</span>
+                            <h3 class="kpi-value text-danger mt-2">@_stats.SaaSWaste.ToString("C0")</h3>
+                        </div>
+                        <div class="kpi-icon">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                                <line x1="12" y1="9" x2="12" y2="13"/>
+                                <line x1="12" y1="17" x2="12.01" y2="17"/>
+                            </svg>
+                        </div>
+                    </div>
+                    <div class="kpi-sub mt-3">
+                        Active subscriptions with 0 seats or paused accounts
+                    </div>
+                </div>
+            </div>
+
+            <!-- Pending Expenses -->
+            <div class="col-12 col-md-6 col-xl-3">
+                <div class="kpi-card warning h-100">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <span class="kpi-label">Pending Expenses</span>
+                            <h3 class="kpi-value text-warning mt-2">@_stats.PendingExpensesCount</h3>
+                        </div>
+                        <div class="kpi-icon">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                                <polyline points="14 2 14 8 20 8"/>
+                                <line x1="16" y1="13" x2="8" y2="13"/>
+                                <line x1="16" y1="17" x2="8" y2="17"/>
+                                <polyline points="10 9 9 9 8 9"/>
+                            </svg>
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-between kpi-sub mt-3">
+                        <span>Awaiting approval:</span>
+                        <span class="fw-semibold text-white">@_stats.PendingExpensesAmount.ToString("C2")</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Charts Row -->
+        <div class="row g-4 mb-4">
+            <!-- 6-Month Spend Trend -->
+            <div class="col-12 col-xl-8">
+                <div class="glass-card p-4 rounded h-100">
+                    <h5 class="fw-bold mb-4" style="color: var(--text-primary);">6-Month Spend Trend</h5>
+                    
+                    <div class="chart-container" style="height: 300px; display: flex; align-items: flex-end; justify-content: space-around; padding-bottom: 20px; border-bottom: 1px solid var(--border);">
+                        @if (_stats.MonthlySpendTrend != null && _stats.MonthlySpendTrend.Any())
+                        {
+                            var maxVal = Math.Max(1000, _stats.MonthlySpendTrend.Max(t => t.Total));
+                            @foreach (var month in _stats.MonthlySpendTrend)
+                            {
+                                var subPct = (double)month.SubscriptionsAmount / (double)maxVal * 100;
+                                var expPct = (double)month.ExpensesAmount / (double)maxVal * 100;
+                                
+                                <div class="chart-column d-flex flex-column align-items-center" style="width: 14%;">
+                                    <div class="d-flex w-100 justify-content-center align-items-end" style="height: 240px; margin-bottom: 8px;">
+                                        <!-- Subscriptions bar -->
+                                        <div class="bar-subs" style="height: @(subPct)%; width: 18px; background-color: var(--accent); border-radius: 4px 4px 0 0;" title="SaaS: @month.SubscriptionsAmount.ToString("C0")"></div>
+                                        <!-- Expenses bar -->
+                                        <div class="bar-exps ms-1" style="height: @(expPct)%; width: 18px; background-color: var(--warning); border-radius: 4px 4px 0 0;" title="One-off: @month.ExpensesAmount.ToString("C0")"></div>
+                                    </div>
+                                    <div class="chart-label small text-center" style="font-size: 0.75rem; color: var(--text-secondary);">@month.MonthName</div>
+                                </div>
+                            }
+                        }
+                    </div>
+                    <div class="d-flex justify-content-center mt-3 gap-4">
+                        <div class="d-flex align-items-center small" style="color: var(--text-secondary);">
+                            <span class="d-inline-block me-2 rounded-circle" style="width: 12px; height: 12px; background-color: var(--accent);"></span>
+                            Active Subscriptions
+                        </div>
+                        <div class="d-flex align-items-center small" style="color: var(--text-secondary);">
+                            <span class="d-inline-block me-2 rounded-circle" style="width: 12px; height: 12px; background-color: var(--warning);"></span>
+                            One-off Expenses
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Spending by Category -->
+            <div class="col-12 col-xl-4">
+                <div class="glass-card p-4 rounded h-100">
+                    <h5 class="fw-bold mb-4" style="color: var(--text-primary);">Monthly Spend by Category</h5>
+                    
+                    <div class="d-flex flex-column gap-3">
+                        @if (_stats.CategoryBreakdown != null && _stats.CategoryBreakdown.Any())
+                        {
+                            var totalAmount = _stats.CategoryBreakdown.Sum(c => c.Amount);
+                            @foreach (var cat in _stats.CategoryBreakdown.OrderByDescending(c => c.Amount))
+                            {
+                                var pct = totalAmount > 0 ? (double)cat.Amount / (double)totalAmount * 100 : 0;
+                                <div>
+                                    <div class="d-flex justify-content-between small mb-1">
+                                        <span style="color: var(--text-primary);">@cat.CategoryName</span>
+                                        <span class="fw-semibold" style="color: var(--text-secondary);">@cat.Amount.ToString("C0") (@pct.ToString("F0")%)</span>
+                                    </div>
+                                    <div class="progress-track" style="height: 8px;">
+                                        <div class="progress-fill" role="progressbar" 
+                                             style="width: @(pct)%; background-color: @(GetCategoryColor(cat.CategoryName));"
+                                             aria-valuenow="@cat.Amount" aria-valuemin="0" aria-valuemax="@totalAmount"></div>
+                                    </div>
+                                </div>
+                            }
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Budget Variance Table -->
+        <div class="row g-4">
+            <div class="col-12">
+                <div class="glass-card p-4 rounded">
+                    <h5 class="fw-bold mb-4" style="color: var(--text-primary);">Department Budget vs. YTD Spend</h5>
+                    
+                    <div class="table-responsive">
+                        <table class="data-table w-100 align-middle">
+                            <thead>
+                                <tr>
+                                    <th>Department</th>
+                                    <th>Code</th>
+                                    <th>Annual Budget</th>
+                                    <th>YTD Spending</th>
+                                    <th style="width: 30%;">Usage</th>
+                                    <th class="text-end">Variance</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var dept in _stats.DepartmentBreakdown)
+                                {
+                                    var pct = dept.AnnualBudget > 0 ? (double)dept.YtdSpend / (double)dept.AnnualBudget * 100 : 0;
+                                    var alertClass = pct > 90 ? "danger" : pct > 70 ? "warning" : "accent";
+                                    var varColor = dept.Variance < 0 ? "text-danger" : "text-success";
+
+                                    <tr>
+                                        <td class="fw-bold" style="color: var(--text-primary);">@dept.DepartmentName</td>
+                                        <td><span class="badge-neutral">@dept.DepartmentCode</span></td>
+                                        <td>@dept.AnnualBudget.ToString("C0")</td>
+                                        <td style="color: var(--text-primary);">@dept.YtdSpend.ToString("C0")</td>
+                                        <td>
+                                            <div class="d-flex align-items-center">
+                                                <div class="progress-track w-100 me-2" style="height: 6px;">
+                                                    <div class="progress-fill @alertClass" role="progressbar" style="width: @(pct)%;"></div>
+                                                </div>
+                                                <span class="small" style="font-size: 0.8rem; min-width: 35px; color: var(--text-secondary);">@pct.ToString("F0")%</span>
+                                            </div>
+                                        </td>
+                                        <td class="text-end fw-semibold" style="color: var(--@(varColor.Substring(5)));">@dept.Variance.ToString("C0")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+
+@code {
+    private DashboardStatsDto? _stats;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _stats = await Mediator.Send(new GetDashboardStatsQuery());
+        StateHasChanged();
+    }
+
+    private double CalculateBudgetPercentage()
+    {
+        if (_stats == null || _stats.TotalAnnualBudget <= 0) return 0;
+        var pct = (double)_stats.TotalYtdSpend / (double)_stats.TotalAnnualBudget * 100;
+        return Math.Min(pct, 100);
+    }
+
+    private string GetCategoryColor(string categoryName)
+    {
+        return categoryName switch
+        {
+            "Subscriptions (Monthly Burn)" => "var(--primary-color)",
+            "Hardware" => "#3b82f6", // Blue
+            "Software" => "#10b981", // Emerald
+            "Travel" => "#8b5cf6", // Purple
+            "Office" => "#ec4899", // Pink
+            "Marketing" => "#f59e0b", // Amber
+            _ => "#6b7280" // Gray
+        };
+    }
+}

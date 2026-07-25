@@ -1,0 +1,9 @@
+@inject NavigationManager NavigationManager
+
+@code {
+    protected override void OnInitialized()
+    {
+        // Redirect to login page and force a page reload to ensure auth state syncs correctly.
+        NavigationManager.NavigateTo("/login", forceLoad: true);
+    }
+}

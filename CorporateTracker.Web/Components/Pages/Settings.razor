@@ -1,0 +1,279 @@
+@page "/settings"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin,Finance")]
+
+<div class="page-header">
+    <h1 class="page-header-title">Settings</h1>
+    <p class="page-header-sub">Configure application preferences and system settings</p>
+</div>
+
+<div class="glass-card mb-4">
+    <div class="tab-nav d-flex border-bottom px-3 pt-3" style="border-color: var(--border) !important; gap: 1rem;">
+        <button class="tab-btn pb-2 px-3 border-0 bg-transparent @(_activeTab == "general" ? "active border-bottom border-primary text-primary fw-bold" : "text-muted")" @onclick="@(() => _activeTab = "general")">General</button>
+        <button class="tab-btn pb-2 px-3 border-0 bg-transparent @(_activeTab == "appearance" ? "active border-bottom border-primary text-primary fw-bold" : "text-muted")" @onclick="@(() => _activeTab = "appearance")">Appearance</button>
+        <button class="tab-btn pb-2 px-3 border-0 bg-transparent @(_activeTab == "security" ? "active border-bottom border-primary text-primary fw-bold" : "text-muted")" @onclick="@(() => _activeTab = "security")">Security</button>
+        <button class="tab-btn pb-2 px-3 border-0 bg-transparent @(_activeTab == "notifications" ? "active border-bottom border-primary text-primary fw-bold" : "text-muted")" @onclick="@(() => _activeTab = "notifications")">Notifications</button>
+    </div>
+
+    <div class="p-4">
+        @if (_activeTab == "general")
+        {
+            <div class="row max-w-3xl">
+                <div class="col-md-8">
+                    <h5 class="mb-4">General Settings</h5>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Company Name</label>
+                        <input type="text" class="form-control" @bind="_companyName" />
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Default Currency</label>
+                        <select class="form-select" @bind="_currency">
+                            <option value="USD">USD ($)</option>
+                            <option value="EUR">EUR (€)</option>
+                            <option value="GBP">GBP (£)</option>
+                            <option value="CAD">CAD ($)</option>
+                        </select>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Fiscal Year Start</label>
+                        <select class="form-select" @bind="_fiscalYear">
+                            <option value="Jan">January</option>
+                            <option value="Apr">April</option>
+                            <option value="Jul">July</option>
+                            <option value="Oct">October</option>
+                        </select>
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label class="form-label">Time Zone</label>
+                        <select class="form-select" @bind="_timezone">
+                            <option value="UTC">UTC (Coordinated Universal Time)</option>
+                            <option value="EST">Eastern Time (US & Canada)</option>
+                            <option value="CST">Central Time (US & Canada)</option>
+                            <option value="PST">Pacific Time (US & Canada)</option>
+                            <option value="GMT">Greenwich Mean Time</option>
+                        </select>
+                    </div>
+                    
+                    <button class="btn btn-primary" @onclick="SaveSettings">Save Changes</button>
+                </div>
+            </div>
+        }
+        else if (_activeTab == "appearance")
+        {
+            <div class="row max-w-3xl">
+                <div class="col-12">
+                    <h5 class="mb-4">Theme Preferences</h5>
+                    
+                    <div class="row g-4 mb-5">
+                        <div class="col-md-6">
+                            <div class="card cursor-pointer border @(_theme == "light" ? "border-primary shadow-sm" : "border-subtle")" @onclick="@(() => SetTheme("light"))">
+                                <div class="card-body text-center p-4 bg-light text-dark rounded">
+                                    <div class="fs-1 mb-2">☀️</div>
+                                    <h6 class="mb-0">Light Mode</h6>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="card cursor-pointer border @(_theme == "dark" ? "border-primary shadow-sm" : "border-subtle")" @onclick="@(() => SetTheme("dark"))">
+                                <div class="card-body text-center p-4 bg-dark text-white rounded">
+                                    <div class="fs-1 mb-2">🌙</div>
+                                    <h6 class="mb-0">Dark Mode</h6>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <h5 class="mb-4">Accent Color</h5>
+                    <div class="d-flex gap-3 mb-5">
+                        <button class="btn rounded-circle p-3 @(_accent == "indigo" ? "border border-2 border-dark" : "border-0")" style="background-color: #6366f1;" @onclick="@(() => _accent = "indigo")"></button>
+                        <button class="btn rounded-circle p-3 @(_accent == "blue" ? "border border-2 border-dark" : "border-0")" style="background-color: #3b82f6;" @onclick="@(() => _accent = "blue")"></button>
+                        <button class="btn rounded-circle p-3 @(_accent == "purple" ? "border border-2 border-dark" : "border-0")" style="background-color: #a855f7;" @onclick="@(() => _accent = "purple")"></button>
+                        <button class="btn rounded-circle p-3 @(_accent == "emerald" ? "border border-2 border-dark" : "border-0")" style="background-color: #10b981;" @onclick="@(() => _accent = "emerald")"></button>
+                        <button class="btn rounded-circle p-3 @(_accent == "rose" ? "border border-2 border-dark" : "border-0")" style="background-color: #f43f5e;" @onclick="@(() => _accent = "rose")"></button>
+                        <button class="btn rounded-circle p-3 @(_accent == "orange" ? "border border-2 border-dark" : "border-0")" style="background-color: #f97316;" @onclick="@(() => _accent = "orange")"></button>
+                    </div>
+                    
+                    <h5 class="mb-4">Navigation</h5>
+                    <div class="form-check form-switch mb-4">
+                        <input class="form-check-input" type="checkbox" id="sidebarToggle" @bind="_collapsedSidebar" style="width: 2.5em; height: 1.25em;">
+                        <label class="form-check-label ms-2 pt-1" for="sidebarToggle">Collapse sidebar by default</label>
+                    </div>
+                    
+                    <button class="btn btn-primary" @onclick="SaveSettings">Save Preferences</button>
+                </div>
+            </div>
+        }
+        else if (_activeTab == "security")
+        {
+            <div class="row max-w-3xl">
+                <div class="col-md-8">
+                    <h5 class="mb-4">Security Settings</h5>
+                    
+                    <div class="mb-4">
+                        <label class="form-label">Session Timeout</label>
+                        <select class="form-select" @bind="_sessionTimeout">
+                            <option value="1h">1 Hour</option>
+                            <option value="4h">4 Hours</option>
+                            <option value="8h">8 Hours</option>
+                            <option value="24h">24 Hours</option>
+                        </select>
+                        <div class="form-text">Current setting: 8 hours</div>
+                    </div>
+                    
+                    <div class="form-check form-switch mb-4">
+                        <input class="form-check-input" type="checkbox" id="tfaToggle" @bind="_twoFactorAuth" style="width: 2.5em; height: 1.25em;">
+                        <label class="form-check-label ms-2 pt-1" for="tfaToggle">Enable Two-Factor Authentication</label>
+                    </div>
+                    
+                    <div class="card bg-light border-0 mb-4">
+                        <div class="card-body">
+                            <h6 class="card-title"><i class="bi bi-shield-lock me-2"></i>Password Policy</h6>
+                            <ul class="mb-0 text-muted small">
+                                <li>Minimum 8 characters long</li>
+                                <li>Requires at least one uppercase letter</li>
+                                <li>Requires at least one number</li>
+                                <li>Requires at least one special character (!#$%^&*)</li>
+                            </ul>
+                        </div>
+                    </div>
+                    
+                    <h5 class="mb-3 mt-5">Active Sessions</h5>
+                    <div class="border rounded p-3 mb-4" style="border-color: var(--border) !important;">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <div class="fw-bold">Chrome on Mac OS</div>
+                                <div class="text-muted small">IP: 192.168.1.105 • Current Session</div>
+                            </div>
+                            <span class="badge bg-success bg-opacity-25 text-success">Active Now</span>
+                        </div>
+                    </div>
+                    
+                    <button class="btn btn-primary" @onclick="SaveSettings">Save Security Settings</button>
+                </div>
+            </div>
+        }
+        else if (_activeTab == "notifications")
+        {
+            <div class="row max-w-3xl">
+                <div class="col-md-8">
+                    <h5 class="mb-4">Email Notifications</h5>
+                    
+                    <div class="mb-4 border-bottom pb-3" style="border-color: var(--border) !important;">
+                        <div class="form-check form-switch d-flex justify-content-between align-items-center p-0">
+                            <div>
+                                <label class="form-check-label fw-bold mb-1" for="notif1">Budget Alerts</label>
+                                <div class="text-muted small">Notify when department exceeds 80% of budget</div>
+                            </div>
+                            <input class="form-check-input m-0" type="checkbox" id="notif1" @bind="_notifBudget" style="width: 2.5em; height: 1.25em;">
+                        </div>
+                    </div>
+                    
+                    <div class="mb-4 border-bottom pb-3" style="border-color: var(--border) !important;">
+                        <div class="form-check form-switch d-flex justify-content-between align-items-center p-0">
+                            <div>
+                                <label class="form-check-label fw-bold mb-1" for="notif2">New Expense Submissions</label>
+                                <div class="text-muted small">For Finance team when new expenses require approval</div>
+                            </div>
+                            <input class="form-check-input m-0" type="checkbox" id="notif2" @bind="_notifExpense" style="width: 2.5em; height: 1.25em;">
+                        </div>
+                    </div>
+                    
+                    <div class="mb-4 border-bottom pb-3" style="border-color: var(--border) !important;">
+                        <div class="form-check form-switch d-flex justify-content-between align-items-center p-0">
+                            <div>
+                                <label class="form-check-label fw-bold mb-1" for="notif3">Subscription Renewals</label>
+                                <div class="text-muted small">Remind 7 days before subscription renewal</div>
+                            </div>
+                            <input class="form-check-input m-0" type="checkbox" id="notif3" @bind="_notifSub" style="width: 2.5em; height: 1.25em;">
+                        </div>
+                    </div>
+                    
+                    <div class="mb-4 border-bottom pb-3" style="border-color: var(--border) !important;">
+                        <div class="form-check form-switch d-flex justify-content-between align-items-center p-0">
+                            <div>
+                                <label class="form-check-label fw-bold mb-1" for="notif4">Weekly Spend Digest</label>
+                                <div class="text-muted small">Weekly summary of all corporate spending</div>
+                            </div>
+                            <input class="form-check-input m-0" type="checkbox" id="notif4" @bind="_notifWeekly" style="width: 2.5em; height: 1.25em;">
+                        </div>
+                    </div>
+                    
+                    <div class="mb-4 pb-3">
+                        <div class="form-check form-switch d-flex justify-content-between align-items-center p-0">
+                            <div>
+                                <label class="form-check-label fw-bold mb-1" for="notif5">Monthly Budget Report</label>
+                                <div class="text-muted small">Detailed monthly analysis of budget vs actuals</div>
+                            </div>
+                            <input class="form-check-input m-0" type="checkbox" id="notif5" @bind="_notifMonthly" style="width: 2.5em; height: 1.25em;">
+                        </div>
+                    </div>
+                    
+                    <button class="btn btn-primary" @onclick="SaveSettings">Save Preferences</button>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@if (_showToast)
+{
+    <div class="position-fixed bottom-0 end-0 p-3" style="z-index: 1100">
+        <div class="toast show align-items-center text-white bg-success border-0">
+            <div class="d-flex">
+                <div class="toast-body">
+                    Settings saved successfully.
+                </div>
+                <button type="button" class="btn-close btn-close-white me-2 m-auto" @onclick="() => _showToast = false"></button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private string _activeTab = "general";
+    private bool _showToast = false;
+    
+    // General
+    private string _companyName = "Acme Corporation";
+    private string _currency = "USD";
+    private string _fiscalYear = "Jan";
+    private string _timezone = "UTC";
+    
+    // Appearance
+    private string _theme = "light";
+    private string _accent = "indigo";
+    private bool _collapsedSidebar = false;
+    
+    // Security
+    private string _sessionTimeout = "8h";
+    private bool _twoFactorAuth = false;
+    
+    // Notifications
+    private bool _notifBudget = true;
+    private bool _notifExpense = true;
+    private bool _notifSub = true;
+    private bool _notifWeekly = false;
+    private bool _notifMonthly = true;
+    
+    private void SetTheme(string theme)
+    {
+        _theme = theme;
+        // In a real app, we'd call JS interop here to change CSS variables or data-theme attribute on body
+    }
+
+    private void SaveSettings()
+    {
+        _showToast = true;
+        _ = HideToastAfterDelay();
+    }
+
+    private async Task HideToastAfterDelay()
+    {
+        await Task.Delay(3000);
+        _showToast = false;
+        StateHasChanged();
+    }
+}
