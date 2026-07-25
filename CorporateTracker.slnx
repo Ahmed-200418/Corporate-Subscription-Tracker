@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CorporateTracker.Application/CorporateTracker.Application.csproj" />
+    <Project Path="src/CorporateTracker.Domain/CorporateTracker.Domain.csproj" />
+    <Project Path="src/CorporateTracker.Infrastructure/CorporateTracker.Infrastructure.csproj" />
+    <Project Path="src/CorporateTracker.Web/CorporateTracker.Web.csproj" DefaultStartup="true" />
+  </Folder>
+</Solution>
